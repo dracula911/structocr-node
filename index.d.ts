@@ -11,6 +11,22 @@ declare namespace StructOCR {
         responseVersion?: 2;
     }
 
+    interface VerifyDriverLicenseOptions {
+        /** Optional minimum age threshold (integer 1–120). Adds verification.meets_min_age. */
+        minAge?: number;
+    }
+
+    interface PdfExtractOptions {
+        /** Extraction mode: "auto" (default for extractPdf), "tables" (default for imageToExcel), or "json". */
+        mode?: "auto" | "tables" | "json";
+        /** Optional page selection string (e.g. "1-5" or "1,3,5"; max 20 pages). */
+        pages?: string;
+        /** Optional custom extraction schema (comma-separated field names or JSON object). */
+        schema?: string | Record<string, unknown>;
+        /** Whether to stitch multi-page tables automatically (default true). */
+        stitchTables?: boolean;
+    }
+
     interface ErrorOptions {
         status?: number | null;
         code?: string | null;
@@ -30,6 +46,13 @@ declare namespace StructOCR {
 
 declare class StructOCR {
     constructor(apiKey?: string, baseURL?: string, timeout?: number);
+    verifyDriverLicense(
+        front: StructOCR.File,
+        back: StructOCR.File,
+        options?: StructOCR.VerifyDriverLicenseOptions,
+    ): Promise<StructOCR.Response>;
+    extractPdf(file: StructOCR.File, options?: StructOCR.PdfExtractOptions): Promise<StructOCR.Response>;
+    imageToExcel(file: StructOCR.File, options?: StructOCR.PdfExtractOptions): Promise<StructOCR.Response>;
     scanPassport(file: StructOCR.File): Promise<StructOCR.Response>;
     scanNationalId(file: StructOCR.File): Promise<StructOCR.Response>;
     scanDriverLicense(file: StructOCR.File): Promise<StructOCR.Response>;

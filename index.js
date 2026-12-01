@@ -1,11 +1,26 @@
 const axios = require('axios');
 const fs = require('fs');
+const path = require('path');
 
 const MAX_FILE_SIZE = Math.floor(4.5 * 1024 * 1024);
-const SUPPORTED_FORMATS = 'JPG, PNG, WebP, and PDF';
-const IMAGE_ONLY_FORMATS = 'JPG, PNG, and WebP';
+const MAX_PDF_EXTRACT_FILE_SIZE = 10 * 1024 * 1024;
+const SUPPORTED_FORMATS = 'JPG, PNG, WebP, HEIC, and PDF';
+const IMAGE_ONLY_FORMATS = 'JPG, PNG, WebP, and HEIC';
+const PDF_EXTRACT_FORMATS = 'PDF, JPG, PNG, and WebP';
 const { version: SDK_VERSION } = require('./package.json');
 const RETRYABLE_STATUS_CODES = new Set([429, 502, 503, 504]);
+const HEIC_BRANDS = new Set(['heic', 'heix', 'heim', 'heis', 'hevc', 'hevx', 'hevm', 'hevs']);
+const HEIF_BRANDS = new Set(['mif1', 'msf1']);
+const PDF_EXTRACT_MODES = new Set(['auto', 'tables', 'json']);
+
+const MIME_TO_EXT = {
+    'application/pdf': '.pdf',
+    'image/jpeg': '.jpg',
+    'image/png': '.png',
+    'image/webp': '.webp',
+    'image/heic': '.heic',
+    'image/heif': '.heif'
+};
 
 class StructOCRError extends Error {
     constructor(message, options = {}) {
@@ -43,6 +58,22 @@ class StructOCR {
     }
 
     /** @private */
+    static _detectHeif(content) {
+        if (content.length < 12 || content.subarray(4, 8).toString('latin1') !== 'ftyp') {
+            return null;
+        }
+        const boxSize = Math.min(content.readUInt32BE(0), content.length);
+        const brands = [content.subarray(8, 12).toString('latin1')];
+        for (let i = 16; i + 4 <= boxSize; i += 4) {
+            brands.push(content.subarray(i, i + 4).toString('latin1'));
+        }
+        if (brands.some(b => b === 'avif' || b === 'avis')) return null;
+        if (brands.some(b => HEIC_BRANDS.has(b))) return 'image/heic';
+        if (brands.some(b => HEIF_BRANDS.has(b))) return 'image/heif';
+        return null;
+    }
+
+    /** @private */
     static _detectMime(content) {
         if (content.length >= 4 && content.subarray(0, 4).equals(Buffer.from('%PDF'))) {
             return 'application/pdf';
@@ -60,12 +91,17 @@ class StructOCR {
         ) {
             return 'image/webp';
         }
-        return null;
+        return StructOCR._detectHeif(content);
     }
 
     /** @private */
-    static _readFile(input, options = {}) {
+    static _readFileWithMeta(input, options = {}) {
+        const allowPdf = options.allowPdf !== false;
+        const allowHeic = options.allowHeic !== false;
+        const maxSize = options.maxSize ?? MAX_FILE_SIZE;
+
         let content;
+        let filename = null;
         if (Buffer.isBuffer(input)) {
             content = input;
         } else if (input instanceof Uint8Array) {
@@ -75,6 +111,7 @@ class StructOCR {
                 throw new Error(`File not found: ${input}`);
             }
             content = fs.readFileSync(input);
+            filename = path.basename(input);
         } else {
             throw new TypeError('Input must be a local file path, Buffer, or Uint8Array');
         }
@@ -82,17 +119,35 @@ class StructOCR {
         if (content.length === 0) {
             throw new Error('File is empty');
         }
-        if (content.length > MAX_FILE_SIZE) {
-            throw new Error('File exceeds the maximum allowed size of 4.5MB');
+        if (content.length > maxSize) {
+            const limitLabel = maxSize === MAX_PDF_EXTRACT_FILE_SIZE ? '10MB' : '4.5MB';
+            throw new Error(`File exceeds the maximum allowed size of ${limitLabel}`);
         }
         const mimeType = StructOCR._detectMime(content);
         if (!mimeType) {
-            throw new Error(`Unsupported file format. Supported formats: ${SUPPORTED_FORMATS}`);
+            const formats = (allowPdf && allowHeic)
+                ? SUPPORTED_FORMATS
+                : (allowPdf ? PDF_EXTRACT_FORMATS : IMAGE_ONLY_FORMATS);
+            throw new Error(`Unsupported file format. Supported formats: ${formats}`);
         }
-        if (options.allowPdf === false && mimeType === 'application/pdf') {
+        if (!allowPdf && mimeType === 'application/pdf') {
             throw new Error(`Unsupported file format. Supported formats: ${IMAGE_ONLY_FORMATS}`);
         }
-        return content;
+        if (!allowHeic && (mimeType === 'image/heic' || mimeType === 'image/heif')) {
+            const formats = allowPdf ? PDF_EXTRACT_FORMATS : 'JPG, PNG, and WebP';
+            throw new Error(`Unsupported file format. Supported formats: ${formats}`);
+        }
+
+        return {
+            content,
+            mimeType,
+            filename: filename || `upload${MIME_TO_EXT[mimeType] || '.bin'}`
+        };
+    }
+
+    /** @private */
+    static _readFile(input, options = {}) {
+        return StructOCR._readFileWithMeta(input, options).content;
     }
 
     /** @private */
@@ -103,6 +158,54 @@ class StructOCR {
             const response = params
                 ? await this.client.post(`/${endpoint}`, body, { params })
                 : await this.client.post(`/${endpoint}`, body);
+            return response.data;
+        } catch (error) {
+            throw StructOCR._normalizeError(error);
+        }
+    }
+
+    /** @private */
+    async _postMultipartExtract(endpoint, input, options = {}, defaultMode = 'auto') {
+        const mode = options.mode ?? defaultMode;
+        if (!PDF_EXTRACT_MODES.has(mode)) {
+            throw new StructOCRError('mode must be "auto", "tables", or "json"', { code: 'INVALID_OPTIONS' });
+        }
+        if (options.stitchTables !== undefined && typeof options.stitchTables !== 'boolean') {
+            throw new StructOCRError('stitchTables must be a boolean', { code: 'INVALID_OPTIONS' });
+        }
+        if (
+            options.schema !== undefined &&
+            typeof options.schema !== 'string' &&
+            (typeof options.schema !== 'object' || options.schema === null || Array.isArray(options.schema))
+        ) {
+            throw new StructOCRError('schema must be a string or plain object', { code: 'INVALID_OPTIONS' });
+        }
+
+        try {
+            const { content, mimeType, filename } = StructOCR._readFileWithMeta(input, {
+                allowPdf: true,
+                allowHeic: false,
+                maxSize: MAX_PDF_EXTRACT_FILE_SIZE
+            });
+            const form = new FormData();
+            form.append('file', new Blob([content], { type: mimeType }), filename);
+            form.append('mode', mode);
+            if (options.pages !== undefined && String(options.pages).trim() !== '') {
+                form.append('pages', String(options.pages).trim());
+            }
+            if (options.schema !== undefined) {
+                const schemaValue = typeof options.schema === 'string'
+                    ? options.schema.trim()
+                    : JSON.stringify(options.schema);
+                if (schemaValue) form.append('schema', schemaValue);
+            }
+            if (options.stitchTables !== undefined) {
+                form.append('stitch_tables', options.stitchTables ? 'true' : 'false');
+            }
+
+            const response = await this.client.post(`/${endpoint}`, form, {
+                headers: { 'Content-Type': undefined }
+            });
             return response.data;
         } catch (error) {
             throw StructOCR._normalizeError(error);
@@ -150,6 +253,38 @@ class StructOCR {
         } catch (error) {
             throw StructOCR._normalizeError(error);
         }
+    }
+
+    async verifyDriverLicense(front, back, options = {}) {
+        const minAge = options.minAge;
+        if (minAge !== undefined) {
+            if (!Number.isInteger(minAge) || minAge < 1 || minAge > 120) {
+                throw new StructOCRError('minAge must be an integer between 1 and 120', {
+                    code: 'INVALID_OPTIONS'
+                });
+            }
+        }
+        try {
+            const frontBuf = StructOCR._readFile(front, { allowPdf: false });
+            const backBuf = StructOCR._readFile(back, { allowPdf: false });
+            const body = {
+                front: frontBuf.toString('base64'),
+                back: backBuf.toString('base64')
+            };
+            if (minAge !== undefined) body.min_age = minAge;
+            const response = await this.client.post('/driver-license-verify', body);
+            return response.data;
+        } catch (error) {
+            throw StructOCR._normalizeError(error);
+        }
+    }
+
+    async extractPdf(input, options = {}) {
+        return this._postMultipartExtract('pdf-extract', input, options, 'auto');
+    }
+
+    async imageToExcel(input, options = {}) {
+        return this._postMultipartExtract('image-to-excel', input, options, 'tables');
     }
 
     async scanPassport(input) { return this._postImage('passport', input); }
