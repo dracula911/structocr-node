@@ -2,56 +2,51 @@
 
 Official Node.js client for the [StructOCR API](https://structocr.com/developers?utm_source=npm&utm_medium=readme&utm_campaign=sdk).
 
-Extract validated, structured JSON from 19 document types — spanning identity & KYC (passports, travel visas, proof of address, national IDs, driver licenses, PDF417 barcodes, health insurance cards), vehicles & insurance (VIN, VIN Pro vehicle decode, license plates, registrations, auto insurance cards), finance (invoices, receipts), and logistics (bills of lading, shipping containers, weighbridge tickets, ATM cassettes, boat HINs). One method call per document, zero template training.
-
-The SDK accepts a local JPG, PNG, WebP, or PDF path, plus an in-memory `Buffer` or `Uint8Array`. It validates the decoded file locally, converts it to Base64, and sends JSON as `{"img":"..."}`. The REST API also supports multipart uploads; this SDK release keeps Base64 JSON as its default transport for backward compatibility.
+Extract validated, structured JSON from 22 document & verification endpoints — spanning identity & KYC (US/Canadian front+back driver license verification, PDF417 barcodes, driver licenses, passports, travel visas, proof of address, national IDs, health insurance cards), general documents (multi-page PDF table/JSON extraction, Image to Excel), vehicles & insurance (VIN, VIN Pro vehicle decode, license plates, vehicle registrations including Saudi Istimara & UAE Mulkiya, auto insurance cards), finance (multi-page PDF invoices, receipts), and logistics (bills of lading, shipping containers, weighbridge tickets, ATM cassettes, boat HINs). One method call per document, zero template training, pay-as-you-go credits that never expire.
 
 ## Get a free API key
 
-1. [Create an account](https://structocr.com/register?utm_source=npm&utm_medium=readme&utm_campaign=sdk). New accounts get **200 free credits**, enough for 100 two-credit document scans, and no credit card is needed.
+1. [Create an account](https://structocr.com/register?utm_source=npm&utm_medium=readme&utm_campaign=sdk). New accounts get **200 permanent free credits** (50 full driver license verifications or 100 two-credit document scans), with no credit card required.
 2. Copy your key from **API Keys** in the dashboard.
-3. Optionally test any of the 19 endpoints on a sample image in the [Playground](https://structocr.com/dashboard/playground?utm_source=npm&utm_medium=readme&utm_campaign=sdk) before you write code.
+3. Optionally test any endpoint on a sample document in the [Playground](https://structocr.com/dashboard/playground?utm_source=npm&utm_medium=readme&utm_campaign=sdk) before writing code.
 
-Not ready to sign up? Try documents directly in your browser on a sample image or your own file, no account needed: use the **Try it** links in the table below.
+After the free credits, packs start at $5 for 500 credits ($0.0058–$0.01/credit). There is no monthly subscription and credits never expire. See [pricing](https://structocr.com/pricing?utm_source=npm&utm_medium=readme&utm_campaign=sdk).
 
-After the free credits, packs start at $5 for 500 credits. There is no subscription and credits do not expire. See [pricing](https://structocr.com/pricing?utm_source=npm&utm_medium=readme&utm_campaign=sdk).
+## Supported documents & endpoints
 
-## Supported documents
+| Document / Workflow | Method | Credits | Zero Retention | Try it |
+| --- | --- | --- | --- | --- |
+| US/Canada driver license verify (front OCR + back PDF417) *(New)* | `verifyDriverLicense` | 4 | Yes | [Try it](https://structocr.com/solutions/driver-license-verification-api?utm_source=npm&utm_medium=readme&utm_campaign=sdk_try#live-demo) |
+| PDF table & JSON extraction (up to 20 pages) *(New)* | `extractPdf` | 2 / page | Yes | [Try it](https://structocr.com/tools/pdf-table-extractor?utm_source=npm&utm_medium=readme&utm_campaign=sdk_try) |
+| Image to Excel table extraction *(New)* | `imageToExcel` | 2 / image | Yes | [Try it](https://structocr.com/tools/image-to-excel?utm_source=npm&utm_medium=readme&utm_campaign=sdk_try) |
+| US/Canada driver license PDF417 barcode | `scanDriverLicensePdf417` | 2 | Yes | [Try it](https://structocr.com/tools/driver-license-pdf417-scanner?utm_source=npm&utm_medium=readme&utm_campaign=sdk_try) |
+| Driver license (front) | `scanDriverLicense` | 2 | — | [Try it](https://structocr.com/products/driver-license-ocr?utm_source=npm&utm_medium=readme&utm_campaign=sdk_try#live-demo) |
+| Passport (MRZ + visual) | `scanPassport` | 2 | — | [Try it](https://structocr.com/products/passport-ocr?utm_source=npm&utm_medium=readme&utm_campaign=sdk_try#live-demo) |
+| National ID card | `scanNationalId` | 2 | — | [Try it](https://structocr.com/products/national-id-ocr?utm_source=npm&utm_medium=readme&utm_campaign=sdk_try#live-demo) |
+| Health insurance card | `scanHealthCard` | 2 | Yes | [Try it](https://structocr.com/products/health-card-ocr?utm_source=npm&utm_medium=readme&utm_campaign=sdk_try#live-demo) |
+| Proof of Address | `scanProofOfAddress` | 2 | Yes | [Try it](https://structocr.com/products/proof-of-address-ocr?utm_source=npm&utm_medium=readme&utm_campaign=sdk_try#live-demo) |
+| Travel visa (MRV-A/B & eVisa) | `scanVisa` | 2 | Yes | [Try it](https://structocr.com/products/visa-ocr?utm_source=npm&utm_medium=readme&utm_campaign=sdk_try#live-demo) |
+| VIN | `scanVin` | 1 | — | [Try it](https://structocr.com/products/vin-ocr?utm_source=npm&utm_medium=readme&utm_campaign=sdk_try#live-demo) |
+| VIN Pro (VIN + vehicle details) | `scanVinPro` | 2 | — | |
+| License plate | `scanLicensePlate` | 1 | — | [Try it](https://structocr.com/products/license-plate-ocr?utm_source=npm&utm_medium=readme&utm_campaign=sdk_try#live-demo) |
+| Vehicle registration (Istimara, Mulkiya, global) | `scanVehicleRegistration` | 2 | — | [Try it](https://structocr.com/products/vehicle-registration-ocr?utm_source=npm&utm_medium=readme&utm_campaign=sdk_try#live-demo) |
+| Auto insurance card | `scanAutoInsurance` | 2 | — | [Try it](https://structocr.com/products/auto-insurance-ocr?utm_source=npm&utm_medium=readme&utm_campaign=sdk_try#live-demo) |
+| Invoice (multi-page PDF up to 5 pages) | `scanInvoice` | 3 | — | [Try it](https://structocr.com/products/invoice-ocr?utm_source=npm&utm_medium=readme&utm_campaign=sdk_try#live-demo) |
+| Receipt | `scanReceipt` | 1 (2 enhanced) | — | [Try it](https://structocr.com/products/receipt-ocr?utm_source=npm&utm_medium=readme&utm_campaign=sdk_try#live-demo) |
+| Shipping container (ISO 6346) | `scanContainer` | 1 | — | [Try it](https://structocr.com/products/container-ocr?utm_source=npm&utm_medium=readme&utm_campaign=sdk_try#live-demo) |
+| Bill of Lading & freight | `scanBillOfLading` | 3 | — | [Try it](https://structocr.com/products/bill-of-lading-ocr?utm_source=npm&utm_medium=readme&utm_campaign=sdk_try#live-demo) |
+| Weighbridge ticket | `scanWeighbridgeTicket` | 2 | — | [Try it](https://structocr.com/products/weighbridge-ticket-ocr?utm_source=npm&utm_medium=readme&utm_campaign=sdk_try#live-demo) |
+| ATM cassette | `scanAtmCassette` | 1 | — | |
+| HIN (boat hull number) | `scanHin` | 1 | — | [Try it](https://structocr.com/products/hin-ocr?utm_source=npm&utm_medium=readme&utm_campaign=sdk_try#live-demo) |
 
-| Document | Method | Credits per scan | Try it |
-| --- | --- | --- | --- |
-| Passport | `scanPassport` | 2 | [Try it](https://structocr.com/products/passport-ocr?utm_source=npm&utm_medium=readme&utm_campaign=sdk_try#live-demo) |
-| Driver license (front) | `scanDriverLicense` | 2 | [Try it](https://structocr.com/products/driver-license-ocr?utm_source=npm&utm_medium=readme&utm_campaign=sdk_try#live-demo) |
-| US/Canada driver license PDF417 barcode | `scanDriverLicensePdf417` | 2 | [Try it](https://structocr.com/tools/driver-license-pdf417-scanner?utm_source=npm&utm_medium=readme&utm_campaign=sdk_try) |
-| National ID card | `scanNationalId` | 2 | [Try it](https://structocr.com/products/national-id-ocr?utm_source=npm&utm_medium=readme&utm_campaign=sdk_try#live-demo) |
-| Health insurance card *(New)* | `scanHealthCard` | 2 | [Try it](https://structocr.com/products/health-card-ocr?utm_source=npm&utm_medium=readme&utm_campaign=sdk_try#live-demo) |
-| Proof of Address *(New)* | `scanProofOfAddress` | 2 | [Try it](https://structocr.com/products/proof-of-address-ocr?utm_source=npm&utm_medium=readme&utm_campaign=sdk_try#live-demo) |
-| Travel visa (MRV-A/B & eVisa) *(New)* | `scanVisa` | 2 | [Try it](https://structocr.com/products/visa-ocr?utm_source=npm&utm_medium=readme&utm_campaign=sdk_try#live-demo) |
-| VIN | `scanVin` | 1 | [Try it](https://structocr.com/products/vin-ocr?utm_source=npm&utm_medium=readme&utm_campaign=sdk_try#live-demo) |
-| VIN Pro (VIN + vehicle details) *(New)* | `scanVinPro` | 2 | |
-| License plate | `scanLicensePlate` | 1 | [Try it](https://structocr.com/products/license-plate-ocr?utm_source=npm&utm_medium=readme&utm_campaign=sdk_try#live-demo) |
-| Vehicle registration | `scanVehicleRegistration` | 2 | [Try it](https://structocr.com/products/vehicle-registration-ocr?utm_source=npm&utm_medium=readme&utm_campaign=sdk_try#live-demo) |
-| Auto insurance card *(New)* | `scanAutoInsurance` | 2 | [Try it](https://structocr.com/products/auto-insurance-ocr?utm_source=npm&utm_medium=readme&utm_campaign=sdk_try#live-demo) |
-| Invoice | `scanInvoice` | 3 | [Try it](https://structocr.com/products/invoice-ocr?utm_source=npm&utm_medium=readme&utm_campaign=sdk_try#live-demo) |
-| Receipt | `scanReceipt` | 1 | [Try it](https://structocr.com/products/receipt-ocr?utm_source=npm&utm_medium=readme&utm_campaign=sdk_try#live-demo) |
-| Shipping container (ISO 6346) | `scanContainer` | 1 | [Try it](https://structocr.com/products/container-ocr?utm_source=npm&utm_medium=readme&utm_campaign=sdk_try#live-demo) |
-| Bill of Lading & freight *(New)* | `scanBillOfLading` | 3 | [Try it](https://structocr.com/products/bill-of-lading-ocr?utm_source=npm&utm_medium=readme&utm_campaign=sdk_try#live-demo) |
-| Weighbridge ticket | `scanWeighbridgeTicket` | 2 | [Try it](https://structocr.com/products/weighbridge-ticket-ocr?utm_source=npm&utm_medium=readme&utm_campaign=sdk_try#live-demo) |
-| ATM cassette | `scanAtmCassette` | 1 | |
-| HIN (boat hull number) | `scanHin` | 1 | [Try it](https://structocr.com/products/hin-ocr?utm_source=npm&utm_medium=readme&utm_campaign=sdk_try#live-demo) |
+Only successful requests are charged. Failed pages on `extractPdf` / `imageToExcel` and unreadable back barcodes (`HTTP 422`) on `verifyDriverLicense` are automatically refunded.
 
-The receipt endpoint's optional enhanced mode costs 2 credits. Only successful requests are charged.
+## What's new in v1.11.0
 
-## What's new in v1.10.0
-
-Added native SDK methods and TypeScript definitions for all six newly launched StructOCR endpoints:
-
-- **`scanProofOfAddress(file)`** (`POST /v1/proof-of-address`, 2 credits) — Utility bills, bank statements, tax notices, and leases with 90/180-day freshness and PO Box checks.
-- **`scanVisa(file)`** (`POST /v1/visa`, 2 credits) — Passport visa stickers (ICAO 9303 MRV-A 2×44 & MRV-B 2×36 check-digit verification) and global eVisa PDFs.
-- **`scanBillOfLading(file)`** (`POST /v1/bill-of-lading`, 3 credits) — Ocean/road Bills of Lading, Packing Lists, Air Waybills (IATA Mod-7 validation), Commercial Invoices, and signed PODs with ISO 6346 container checks and cargo weight reconciliation.
-- **`scanHealthCard(file)`** (`POST /v1/health-card`, 2 credits) — US health insurance cards (Member ID, Group, RxBIN/RxPCN/RxGRP, copays), GCC/Canada/India/Brazil medical cards, and EU Tessera Sanitaria/EHIC, including 2-page front+back PDFs.
-- **`scanAutoInsurance(file)`** (`POST /v1/auto-insurance`, 2 credits) — US ACORD 50 / state proof of insurance and Canadian Pink Cards with NAIC, policy date, and VIN check-digit validation.
-- **`scanVinPro(file)`** (`POST /v1/vin-pro`, 2 credits) — VIN OCR with ISO 3779 check-digit validation plus decoded vehicle year, make, model, trim, engine, and body class.
+- **`verifyDriverLicense(front, back, options?)`** (`POST /v1/driver-license-verify`, 4 credits, strict Zero Data Retention) — Single-call US & Canadian front OCR + back AAMVA PDF417 cross-check, Document Discriminator (`DD` vs. `DCF`), expiry, and `18+`/`21+`/`minAge` verification. Back barcode decodes first; unreadable barcodes return HTTP 422 with `failed_side`/`capture_issue` and auto-refund all 4 credits. Card-level consistency check only (does not query DMV registries).
+- **`extractPdf(file, options?)`** (`POST /v1/pdf-extract`, 2 credits/succeeded page, strict Zero Data Retention) — Native `multipart/form-data` upload up to 10 MB / 20 pages with multi-page table stitching and optional custom schema extraction.
+- **`imageToExcel(file, options?)`** (`POST /v1/image-to-excel`, 2 credits/image, strict Zero Data Retention) — Converts table photos and scanned sheets into deterministic `headers[]` and `rows[][]` arrays.
+- **Native Apple HEIC/HEIF support** — Local format detection now accepts iPhone `HEIC`/`HEIF` images for `verifyDriverLicense`, `scanDriverLicensePdf417`, and standard image endpoints (while still rejecting unsupported formats such as AVIF before sending).
 
 ## Install
 
@@ -59,13 +54,56 @@ Added native SDK methods and TypeScript definitions for all six newly launched S
 npm install structocr
 ```
 
-Node.js 18+ is required.
+Node.js 18+ is required. Full TypeScript declarations (`index.d.ts`) are included.
 
 ## Quick start
 
 ```bash
 export STRUCTOCR_API_KEY="YOUR_API_KEY"
 ```
+
+### Verify US/Canadian driver license (Front OCR + Back PDF417)
+
+```js
+const StructOCR = require('structocr');
+
+const client = new StructOCR();
+
+try {
+  const result = await client.verifyDriverLicense(
+    './license-front.jpg',
+    './license-back.heic',
+    { minAge: 21 }
+  );
+  const v = result.data.verification;
+  console.log(v.overall_status, 'DD/DCF:', v.dd_dcf_match, '21+:', v.meets_min_age);
+} catch (error) {
+  if (error instanceof StructOCR.StructOCRError && error.status === 422) {
+    // Unreadable back barcode short-circuits with full 4-credit refund
+    console.log('Retake:', error.details?.failed_side, error.details?.capture_issue);
+  } else {
+    throw error;
+  }
+}
+```
+
+### Extract tables from a multi-page PDF or photo
+
+```js
+const StructOCR = require('structocr');
+
+const client = new StructOCR();
+
+const pdfRes = await client.extractPdf('./statement.pdf', { mode: 'tables', pages: '1-5' });
+for (const table of pdfRes.document.tables) {
+  console.log(table.headers, table.rows.length);
+}
+
+const imgRes = await client.imageToExcel('./price-sheet.jpg');
+console.log(imgRes.document.tables[0].rows);
+```
+
+### Scan a passport (or pass an in-memory Buffer)
 
 ```js
 const StructOCR = require('structocr');
@@ -79,45 +117,18 @@ if (result.success) {
 }
 ```
 
-A passport scan returns JSON like this (fictional sample document):
-
-```json
-{
-  "success": true,
-  "data": {
-    "type": "passport",
-    "country_code": "UTO",
-    "nationality": "UTOPIAN",
-    "passport_number": "X4R7T2K9P",
-    "surname": "MORGAN",
-    "given_names": "OLIVIA ROSE",
-    "sex": "F",
-    "date_of_birth": "1990-03-14",
-    "place_of_birth": "ZENITH CITY",
-    "date_of_issue": "2024-07-16",
-    "date_of_expiry": "2034-07-15",
-    "place_of_issue": null
-  }
-}
-```
-
-PDF paths work the same way:
-
-```js
-const result = await client.scanInvoice('./invoice.pdf');
-```
-
-Express and other server frameworks can pass an uploaded Buffer without writing a temporary file:
+Express and other server frameworks can pass an uploaded `Buffer` without writing a temporary file:
 
 ```js
 const result = await client.scanPassport(req.file.buffer);
 ```
 
-The SDK converts the Buffer to Base64 locally. StructOCR's REST API still receives `application/json` with an `img` string.
-
 ## Methods
 
 ```text
+verifyDriverLicense(front, back, options?)
+extractPdf(file, options?)
+imageToExcel(file, options?)
 scanPassport(file)
 scanNationalId(file)
 scanDriverLicense(file)
@@ -131,7 +142,7 @@ scanLicensePlate(file)
 scanVehicleRegistration(file)
 scanAutoInsurance(file)
 scanInvoice(file)
-scanReceipt(file)
+scanReceipt(file, options?)
 scanContainer(file)
 scanBillOfLading(file)
 scanWeighbridgeTicket(file)
@@ -140,63 +151,15 @@ scanHin(file)
 getAccountBalance()
 ```
 
-All document methods accept a local path, Buffer, or Uint8Array, up to 4.5MB. Most methods support JPG, PNG, WebP, and PDF. `scanDriverLicensePdf417` accepts JPG, PNG, and WebP only.
+- Single-document `scan*` methods accept a local path, `Buffer`, or `Uint8Array` up to 4.5 MB (JPG, PNG, WebP, HEIC, and PDF; `scanDriverLicensePdf417` and `verifyDriverLicense` accept JPG, PNG, WebP, and HEIC).
+- `extractPdf` and `imageToExcel` send `multipart/form-data` up to 10 MB (PDF, JPG, PNG, and WebP).
 
-The Receipt endpoint returns v2 by default. Enhanced accuracy costs 2 credits instead of the standard 1 credit and is enabled with the `accuracy` option:
+## Machine-Readable Specs & Automation
 
-```js
-const receipt = await client.scanReceipt('./receipt.jpg', {
-  accuracy: 'enhanced'
-});
-```
-
-`responseVersion: 2` remains accepted for compatibility but is not required. Receipt v1 is retired.
-
-Proof of Address example:
-
-```js
-const poa = await client.scanProofOfAddress('./utility-bill.pdf');
-if (poa.success) {
-  console.log(poa.data.address, poa.data.validation.is_within_90_days);
-}
-```
-
-Travel Visa example:
-
-```js
-const visa = await client.scanVisa('./visa-sticker.jpg');
-if (visa.success) {
-  console.log(visa.data.visa_number, visa.data.validation.mrz_checksum_valid);
-}
-```
-
-Bill of Lading & freight example:
-
-```js
-const bol = await client.scanBillOfLading('./bill-of-lading.pdf');
-if (bol.success) {
-  console.log(bol.data.document_type, bol.data.containers, bol.data.validation);
-}
-```
-
-US driver license PDF417 example:
-
-```js
-const result = await client.scanDriverLicensePdf417('./license-back.jpg');
-if (result.success) {
-  console.log(result.data.document_number);
-}
-```
-
-Weighbridge ticket example:
-
-```js
-const result = await client.scanWeighbridgeTicket('./weighbridge-ticket.jpg');
-if (result.success) {
-  console.log(result.data.weights);
-  console.log(result.data.validation);
-}
-```
+- **OpenAPI 3.1 Spec**: [`https://structocr.com/openapi.json`](https://structocr.com/openapi.json)
+- **LLM Documentation Index**: [`https://structocr.com/llms.txt`](https://structocr.com/llms.txt) · [`https://structocr.com/llms-full.txt`](https://structocr.com/llms-full.txt)
+- **n8n Workflow Guides**: [Driver License Verification](https://structocr.com/blog/platforms/n8n-driver-license-verification) · [Image to Excel](https://structocr.com/blog/platforms/n8n-image-to-excel-ocr) · [Saudi Istimara](https://structocr.com/blog/platforms/n8n-saudi-istimara-ocr)
+- **API Reference**: [`https://structocr.com/developers`](https://structocr.com/developers?utm_source=npm&utm_medium=readme&utm_campaign=sdk)
 
 ## Configuration
 
@@ -207,8 +170,6 @@ const client = new StructOCR(
   60000,
 );
 ```
-
-TypeScript declarations are included. See the [API documentation](https://structocr.com/developers?utm_source=npm&utm_medium=readme&utm_campaign=sdk) for endpoint-specific response schemas and error codes.
 
 ## Errors
 

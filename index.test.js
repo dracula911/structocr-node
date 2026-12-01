@@ -8,7 +8,11 @@ const StructOCR = require('./index');
 const { version } = require('./package.json');
 
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x01]);
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x01]);
 const PDF = Buffer.from('%PDF-1.7\ntest');
+const HEIC = Buffer.from('\x00\x00\x00\x18ftypheic\x00\x00\x00\x00mif1heic', 'latin1');
+const HEIF = Buffer.from('\x00\x00\x00\x14ftypmif1\x00\x00\x00\x00mif1', 'latin1');
+const AVIF = Buffer.from('\x00\x00\x00\x18ftypavif\x00\x00\x00\x00mif1avif', 'latin1');
 
 function makeClient() {
     return new StructOCR('test-key', 'https://example.test/v1');
@@ -50,6 +54,24 @@ test('accepts Buffer and PDF while still sending Base64 JSON', async () => {
     await client.scanInvoice(PDF);
 
     assert.deepEqual(Buffer.from(payload.img, 'base64'), PDF);
+});
+
+test('supports native HEIC/HEIF and rejects AVIF', async () => {
+    assert.equal(StructOCR._detectMime(HEIC), 'image/heic');
+    assert.equal(StructOCR._detectMime(HEIF), 'image/heif');
+    assert.equal(StructOCR._detectMime(AVIF), null);
+
+    const client = makeClient();
+    let payload;
+    client.client.post = async (_url, body) => {
+        payload = body;
+        return { data: { success: true } };
+    };
+
+    await client.scanDriverLicensePdf417(HEIC);
+    assert.deepEqual(Buffer.from(payload.img, 'base64'), HEIC);
+
+    await assert.rejects(client.scanDriverLicensePdf417(AVIF), /Unsupported file format/);
 });
 
 test('rejects unsupported decoded formats', async () => {
@@ -94,6 +116,108 @@ test('maps the new OCR methods to their API routes', async () => {
         'auto-insurance',
         'bill-of-lading'
     ]);
+});
+
+test('verifyDriverLicense sends front, back, and optional min_age', async () => {
+    const client = makeClient();
+    let req;
+    client.client.post = async (url, body) => {
+        req = { url, body };
+        return { data: { success: true, data: { verification: { overall_status: 'verified_match' } } } };
+    };
+
+    const result = await client.verifyDriverLicense(JPEG, HEIC, { minAge: 21 });
+    assert.equal(result.success, true);
+    assert.equal(req.url, '/driver-license-verify');
+    assert.equal(req.body.front, JPEG.toString('base64'));
+    assert.equal(req.body.back, HEIC.toString('base64'));
+    assert.equal(req.body.min_age, 21);
+
+    await client.verifyDriverLicense(JPEG, PNG);
+    assert.equal('min_age' in req.body, false);
+});
+
+test('verifyDriverLicense validates minAge and rejects PDFs before request', async () => {
+    const client = makeClient();
+    client.client.post = async () => assert.fail('request should not be sent');
+
+    for (const badAge of [0, 121, 21.5, '21']) {
+        await assert.rejects(
+            client.verifyDriverLicense(JPEG, PNG, { minAge: badAge }),
+            error => error instanceof StructOCR.StructOCRError && error.code === 'INVALID_OPTIONS'
+        );
+    }
+    await assert.rejects(client.verifyDriverLicense(PDF, JPEG), /JPG, PNG, WebP, and HEIC/);
+    await assert.rejects(client.verifyDriverLicense(JPEG, PDF), /JPG, PNG, WebP, and HEIC/);
+});
+
+test('verifyDriverLicense exposes 422 failed_side and capture_issue details', async () => {
+    const client = makeClient();
+    client.client.post = async () => {
+        const error = new Error('422');
+        error.response = {
+            status: 422,
+            data: {
+                success: false,
+                error: 'PDF417_NOT_DECODED',
+                message: 'Barcode out of focus.',
+                failed_side: 'back',
+                capture_issue: 'out_of_focus'
+            }
+        };
+        throw error;
+    };
+
+    await assert.rejects(client.verifyDriverLicense(JPEG, HEIC), error => {
+        assert.ok(error instanceof StructOCR.StructOCRError);
+        assert.equal(error.status, 422);
+        assert.equal(error.code, 'PDF417_NOT_DECODED');
+        assert.equal(error.retryable, false);
+        assert.equal(error.details.failed_side, 'back');
+        assert.equal(error.details.capture_issue, 'out_of_focus');
+        return true;
+    });
+});
+
+test('extractPdf and imageToExcel send multipart FormData with options', async () => {
+    const client = makeClient();
+    const calls = [];
+    client.client.post = async (url, body, config) => {
+        calls.push({ url, body, config });
+        return { data: { success: true, document: { tables: [] } } };
+    };
+
+    await client.extractPdf(PDF, {
+        mode: 'json',
+        pages: '1-3',
+        schema: { invoice_number: 'string' },
+        stitchTables: false
+    });
+    assert.equal(calls[0].url, '/pdf-extract');
+    assert.ok(calls[0].body instanceof FormData);
+    assert.equal(calls[0].config.headers['Content-Type'], undefined);
+    assert.equal(calls[0].body.get('mode'), 'json');
+    assert.equal(calls[0].body.get('pages'), '1-3');
+    assert.deepEqual(JSON.parse(calls[0].body.get('schema')), { invoice_number: 'string' });
+    assert.equal(calls[0].body.get('stitch_tables'), 'false');
+    assert.ok(calls[0].body.get('file') instanceof Blob);
+
+    await client.imageToExcel(JPEG);
+    assert.equal(calls[1].url, '/image-to-excel');
+    assert.equal(calls[1].body.get('mode'), 'tables');
+});
+
+test('extractPdf validates mode, format, and 10MB limit', async () => {
+    const client = makeClient();
+    client.client.post = async () => assert.fail('request should not be sent');
+
+    await assert.rejects(
+        client.extractPdf(PDF, { mode: 'markdown' }),
+        error => error instanceof StructOCR.StructOCRError && error.code === 'INVALID_OPTIONS'
+    );
+    await assert.rejects(client.extractPdf(HEIC), /PDF, JPG, PNG, and WebP/);
+    const oversized = Buffer.concat([PDF, Buffer.alloc(10 * 1024 * 1024)]);
+    await assert.rejects(client.extractPdf(oversized), /10MB/);
 });
 
 test('accepts PDF input for newly added document endpoints', async () => {
@@ -150,7 +274,7 @@ test('rejects invalid receipt options before making a request', async () => {
 test('rejects PDF input for the image-only PDF417 endpoint', async () => {
     const client = makeClient();
     client.client.post = async () => assert.fail('request should not be sent');
-    await assert.rejects(client.scanDriverLicensePdf417(PDF), /JPG, PNG, and WebP/);
+    await assert.rejects(client.scanDriverLicensePdf417(PDF), /JPG, PNG, WebP, and HEIC/);
 });
 
 test('exposes structured API errors without enabling automatic retries', async () => {
